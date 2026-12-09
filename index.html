@@ -36,17 +36,13 @@ button{font:inherit;cursor:pointer}
 <body>
 <div class="wrap">
 <style>
-.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:20px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
 h1{font:700 clamp(32px,7vw,48px)/1.05 Rubik,system-ui,sans-serif;margin:0;text-wrap:balance}
-.status{margin:6px 0 0;color:var(--mute);font-size:14px}
 .refresh{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 .refresh[aria-busy=true]{opacity:.6}
 </style>
 <header class="top">
-  <div>
-    <h1>Kevin's Apps</h1>
-    <p class="status" id="status" aria-live="polite">Loading your apps…</p>
-  </div>
+  <h1>Kevin's Apps</h1>
   <button class="refresh" id="refresh">Refresh</button>
 </header>
 
@@ -77,14 +73,6 @@ h1{font:700 clamp(32px,7vw,48px)/1.05 Rubik,system-ui,sans-serif;margin:0;text-w
   <div class="notes" id="notes"></div>
 </main>
 
-<style>
-.foot{margin-top:28px;font-size:13px;color:var(--mute);display:grid;gap:4px}
-.foot code{background:var(--card);padding:1px 6px;border-radius:6px}
-</style>
-<footer class="foot">
-  <span>An app shows up here when its repo is public, has GitHub Pages on, and has the topic <code>kevin-app</code>.</span>
-  <span id="a2hs" hidden>On iPhone: Share → Add to Home Screen to use this as your launcher.</span>
-</footer>
 </div>
 
 <script>
@@ -92,7 +80,7 @@ h1{font:700 clamp(32px,7vw,48px)/1.05 Rubik,system-ui,sans-serif;margin:0;text-w
 const USER='kevinvw2000-github',TOPIC='kevin-app',KEY='kevins-apps-cache-v1';
 const COLORS=['#f2c14e','#ff7a59','#5fa8ff','#38d2b5','#ff8fb8','#b58cff','#9ad94a'];
 const $=s=>document.querySelector(s);
-const grid=$('#grid'),notes=$('#notes'),statusEl=$('#status'),btn=$('#refresh');
+const grid=$('#grid'),notes=$('#notes'),btn=$('#refresh');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pretty=n=>n.split(/[-_]+/).filter(Boolean).map(w=>/\d/.test(w)?w.toUpperCase():w[0].toUpperCase()+w.slice(1)).join(' ');
 const initials=n=>n.split(/[-_]+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
@@ -114,8 +102,6 @@ function render(repos){
   const live=repos.filter(r=>!self(r)&&!r.fork);
   const apps=live.filter(r=>r.topics.includes(TOPIC)&&r.has_pages);
   const col=colorsFor(apps);
-  const noPages=live.filter(r=>r.topics.includes(TOPIC)&&!r.has_pages);
-  const untagged=live.filter(r=>!r.topics.includes(TOPIC)&&r.has_pages);
   grid.innerHTML=apps.map(r=>{
     const url=appUrl(r);
     return `<article class="app">
@@ -129,8 +115,6 @@ function render(repos){
   grid.querySelectorAll('.icon img').forEach(i=>{const gone=()=>i.remove();i.addEventListener('error',gone);if(i.complete&&!i.naturalWidth)gone()});
   const n=[];
   if(!apps.length)n.push(`<div class="box"><h2>No apps on the menu yet</h2><p>Add the topic <code>${TOPIC}</code> to a repo (the gear next to About on its GitHub page), and make sure Pages is on.</p></div>`);
-  if(untagged.length)n.push(`<div class="box"><h2>Have Pages but no tag</h2><p>Add <code>${TOPIC}</code> to show these:</p><ul>${untagged.map(r=>`<li><a href="${esc(r.html_url)}">${esc(r.name)}</a></li>`).join('')}</ul></div>`);
-  if(noPages.length)n.push(`<div class="box"><h2>Tagged, but Pages is off</h2><p>Turn on Pages in each repo's Settings → Pages:</p><ul>${noPages.map(r=>`<li><a href="${esc(r.html_url)}/settings/pages">${esc(r.name)}</a></li>`).join('')}</ul></div>`);
   notes.innerHTML=n.join('');
   return apps.length;
 }
@@ -142,20 +126,17 @@ async function refresh(){
     if(!res.ok)throw new Error(res.status===403||res.status===429?'GitHub rate limit reached':'GitHub answered '+res.status);
     const repos=(await res.json()).map(r=>({name:r.name,description:r.description,pushed_at:r.pushed_at,has_pages:!!r.has_pages,topics:r.topics||[],homepage:r.homepage,html_url:r.html_url,fork:!!r.fork}));
     save(repos);
-    const n=render(repos);
-    statusEl.textContent=`${n} app${n===1?'':'s'} · checked GitHub just now`;
+    render(repos);
   }catch(e){
     const c=load();
-    if(c){render(c.repos);statusEl.textContent=`Showing your saved list from ${ago(new Date(c.t).toISOString())}. ${e.message||'GitHub could not be reached'}.`}
-    else{grid.innerHTML='';notes.innerHTML=`<div class="box"><h2>Couldn't reach GitHub</h2><p>${esc(e.message||'Check your connection')}. Try Refresh in a minute.</p></div>`;statusEl.textContent='Not loaded'}
+    if(c){render(c.repos)}
+    else{grid.innerHTML='';notes.innerHTML=`<div class="box"><h2>Couldn't reach GitHub</h2><p>${esc(e.message||'Check your connection')}. Try Refresh in a minute.</p></div>`}
   }finally{btn.removeAttribute('aria-busy');btn.disabled=false}
 }
 
 const cached=load();
-if(cached){const n=render(cached.repos);statusEl.textContent=`${n} app${n===1?'':'s'} · checking GitHub…`}
+if(cached)render(cached.repos);
 btn.addEventListener('click',refresh);
-const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
-if(/iPhone|iPad/.test(navigator.userAgent)&&!standalone)$('#a2hs').hidden=false;
 refresh();
 }
 </script>
